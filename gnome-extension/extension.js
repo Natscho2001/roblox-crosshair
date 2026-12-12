@@ -15,14 +15,15 @@ const POINTER_POLL_MS = 8; // ~120 Hz fallback polling while following the point
 
 import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {QuickToggle, SystemIndicator} from 'resource:///org/gnome/shell/ui/quickSettings.js';
-import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
 
 import {actorPosition, computeLayout, isRobloxIds, parseColor} from './geometry.js';
 
@@ -68,11 +69,15 @@ class Crosshair {
 
         this._area = new St.DrawingArea({reactive: false, can_focus: false, track_hover: false});
         this._area.connect('repaint', area => this._repaint(area));
-        Main.layoutManager.addTopChrome(this._area, {
-            affectsInputRegion: false, // click-through
+        const chromeParams = {
             affectsStruts: false,
             trackFullscreen: false, // stay visible over fullscreen games
-        });
+        };
+        // GNOME 50 dropped the X11 input region and rejects the parameter; there a
+        // non-reactive actor is click-through on its own.
+        if (parseInt(Config.PACKAGE_VERSION) < 50)
+            chromeParams.affectsInputRegion = false; // click-through
+        Main.layoutManager.addTopChrome(this._area, chromeParams);
         this._area.hide();
 
         this._connect(this._settings, 'changed', () => this._rebuild());
@@ -92,7 +97,7 @@ class Crosshair {
             try {
                 this._connect(this._tracker, 'position-invalidated', () => this._onPointerMoved());
             } catch (e) {
-                // polling via the PointerWatcher only
+                // fallback polling only
             }
         }
         for (const actor of global.get_window_actors())
@@ -218,9 +223,13 @@ class Crosshair {
 
     _syncPointerWatch(on) {
         if (on && !this._pointerWatch) {
-            this._pointerWatch = getPointerWatcher().addWatch(POINTER_POLL_MS, () => this._onPointerMoved());
+            // Own timer instead of ui/pointerWatcher.js, which GNOME 51 removed.
+            this._pointerWatch = GLib.timeout_add(GLib.PRIORITY_DEFAULT, POINTER_POLL_MS, () => {
+                this._onPointerMoved();
+                return GLib.SOURCE_CONTINUE;
+            });
         } else if (!on && this._pointerWatch) {
-            this._pointerWatch.remove();
+            GLib.source_remove(this._pointerWatch);
             this._pointerWatch = null;
         }
     }

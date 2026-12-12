@@ -5,5 +5,5 @@
   "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
   "settings-schema": "org.gnome.shell.extensions.roblox-crosshair",
   "url": "https://github.com/Natscho2001/roblox-crosshair",
-  "version-name": "0.3.0"
+  "version-name": "0.3.1"
 }
