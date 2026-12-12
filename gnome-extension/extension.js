@@ -20,6 +20,7 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {QuickToggle, SystemIndicator} from 'resource:///org/gnome/shell/ui/quickSettings.js';
@@ -68,11 +69,15 @@ class Crosshair {
 
         this._area = new St.DrawingArea({reactive: false, can_focus: false, track_hover: false});
         this._area.connect('repaint', area => this._repaint(area));
-        Main.layoutManager.addTopChrome(this._area, {
-            affectsInputRegion: false, // click-through
+        const chromeParams = {
             affectsStruts: false,
             trackFullscreen: false, // stay visible over fullscreen games
-        });
+        };
+        // GNOME 50 dropped the X11 input region and rejects the parameter; there a
+        // non-reactive actor is click-through on its own.
+        if (parseInt(Config.PACKAGE_VERSION) < 50)
+            chromeParams.affectsInputRegion = false; // click-through
+        Main.layoutManager.addTopChrome(this._area, chromeParams);
         this._area.hide();
 
         this._connect(this._settings, 'changed', () => this._rebuild());
